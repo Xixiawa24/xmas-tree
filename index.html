@@ -120,6 +120,41 @@
       text-shadow: 0 2px 10px rgba(0, 0, 0, 0.85);
     }
 
+    .greeting-hint {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      margin-top: 12px;
+      padding: 6px 14px;
+      border-radius: 999px;
+      border: 1px solid rgba(255, 216, 138, 0.34);
+      background: rgba(10, 14, 24, 0.42);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      color: #ffe9c2;
+      font-size: clamp(11px, 1.05vw, 13px);
+      letter-spacing: 0.14em;
+      text-shadow: 0 0 10px rgba(255, 214, 138, 0.45);
+      animation: hintPulse 2.4s ease-in-out infinite;
+      transition: opacity 0.5s ease;
+    }
+
+    .greeting-hint .hint-spark {
+      font-size: 0.92em;
+      opacity: 0.85;
+    }
+
+    @keyframes hintPulse {
+      0%, 100% { box-shadow: 0 0 12px rgba(255, 214, 138, 0.10); border-color: rgba(255, 216, 138, 0.30); }
+      50%      { box-shadow: 0 0 26px rgba(255, 214, 138, 0.30); border-color: rgba(255, 216, 138, 0.62); }
+    }
+
+    /* 打散（照片墙）模式和纯净模式下隐藏提示 */
+    body.gallery-mode .greeting-hint,
+    body.zen-mode .greeting-hint {
+      opacity: 0;
+    }
+
     .top-hint {
       position: fixed;
       top: 22px;
@@ -594,7 +629,7 @@
   <canvas id="overlayScene"></canvas>
   <div class="bottom-scrim"></div>
 
-  <div class="top-hint">拖动旋转 · 滚轮缩放 · 双击切换照片墙 · 空格打散 · 按 H 隐藏界面</div>
+  <div class="top-hint">拖动旋转 · 滚轮缩放 · 双击有惊喜 · 空格打散 · 按 H 隐藏界面</div>
   <div id="toast" class="toast"></div>
 
   <div class="showcase-dock" id="showcaseDock">
@@ -617,6 +652,7 @@
     <div class="greeting-title" id="titleDisplay">Merry Christmas</div>
     <div class="greeting-sub" id="subDisplay">May all the starlight tonight fall gently beside you.</div>
     <div class="greeting-sign" id="signDisplay"></div>
+    <div class="greeting-hint" id="greetingHint"><span class="hint-spark">✨</span>双击有惊喜哦<span class="hint-spark">✨</span></div>
   </div>
 
   <div class="controls-wrap">
@@ -2675,11 +2711,12 @@
           ovCtx.restore();
         }
 
-        // 3b. 照片：树模式下是挂在树上的小拍立得；打散（双击/Scatter）后飞到屏幕前的照片墙
-        if (photoFrames.length > 0 && state.introProgress > 0.72) {
+        // 3b. 照片：平时不挂在树上；双击 / Scatter 打散时，照片才从树的位置飞出 → 屏幕前的照片墙
+        const photoGate = Math.max(0, Math.min(1, (state.scatter - 0.16) / 0.30));   // 打散进度 <16% 完全不显示
+        if (photoFrames.length > 0 && state.introProgress > 0.72 && photoGate > 0.01) {
           const isPortraitNow = isPortrait;
           const sFrac = Math.min(1, Math.max(0, state.scatter));
-          const fade = Math.min(1, Math.max(0, (state.introProgress - 0.72) / 0.30));
+          const fade = Math.min(1, Math.max(0, (state.introProgress - 0.72) / 0.30)) * photoGate;
           const sizeFactor = Math.min(1, Math.sqrt(6 / Math.max(6, photoFrames.length)));
           computeGallerySlots();
           const projectedFrames = [];
@@ -2729,12 +2766,11 @@
             const px = p.sx + (pf.gx - p.sx) * ease;
             const py = p.sy + (pf.gy - p.sy) * ease + bob;
 
-            pf.screenRect = { x: px - cardW * 0.5, y: py - cardH * 0.5, w: cardW, h: cardH };
-
-            // 树模式：背面的照片淡一点，避免糊在树前面抢戏
-            const depthFade = ease > 0.5 ? 1 : (p.depth > camDist + 6 ? 0.62 : 1.0);
+            // 淡入早期 / 背面的照片稍淡
+            const depthFade = ease > 0.5 ? 1 : (p.depth > camDist + 6 ? 0.72 : 1.0);
             const alpha = fade * depthFade;
-            if (alpha <= 0.02) continue;
+            if (alpha <= 0.02) { pf.screenRect = null; continue; }
+            pf.screenRect = { x: px - cardW * 0.5, y: py - cardH * 0.5, w: cardW, h: cardH };
 
             const tilt = pf.tilt * (1 - ease * 0.55) + ease * Math.sin(state.time * 0.9 + idx * 2.1) * 0.028;
             ovCtx.save();
@@ -2954,6 +2990,7 @@
 
       function setScatter(on, silent) {
         state.targetScatter = on ? 1 : 0;
+        document.body.classList.toggle('gallery-mode', !!on);
         document.getElementById('btnScatter').classList.toggle('active', on);
         document.getElementById('dockScatter').classList.toggle('active', on);
         if (!silent) {
