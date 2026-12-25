@@ -3420,6 +3420,8 @@
           showToast(msg, 4200);
           return;
         }
+        // 打开手势小窗时把样式面板收起来，避免小窗挡住面板
+        try { panel.classList.add('hidden'); btnTogglePanel.classList.remove('active'); } catch (err) {}
         gestureBox.classList.add('show');
         btnGesture.classList.add('active');
         gestureStatus.textContent = '正在打开摄像头…';
